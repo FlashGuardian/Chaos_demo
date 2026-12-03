@@ -17,8 +17,13 @@ public class OrderRepository {
 
     private final JdbcTemplate jdbc;
 
-    public OrderRepository(JdbcTemplate jdbc) {
+    public OrderRepository(JdbcTemplate jdbc,
+                           @org.springframework.beans.factory.annotation.Value("${resilience.mode:off}") String mode,
+                           @org.springframework.beans.factory.annotation.Value("${resilience.db-query-timeout-s:1}") int queryTimeoutS) {
         this.jdbc = jdbc;
+        if ("on".equalsIgnoreCase(mode)) {
+            jdbc.setQueryTimeout(queryTimeoutS);   // v2: truy vấn DB tối đa 1 s
+        }
     }
 
     @Transactional

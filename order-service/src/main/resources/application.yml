@@ -41,16 +41,34 @@ management:
       percentiles-histogram:
         http.server.requests: true
 
-# Phiên bản: off = v1, on = v2 (Bước 4). Đổi bằng khởi động lại.
+# Phiên bản: off = v1, on = v2. Đổi bằng khởi động lại. Mọi tham số v2 đổi được bằng biến môi trường.
 resilience:
   mode: ${RESILIENCE_MODE:off}
+  retry:
+    max-attempts: ${RETRY_MAX_ATTEMPTS:3}      # tổng số lần gọi (gồm lần đầu)
+    base-ms: ${RETRY_BASE_MS:100}
+    multiplier: ${RETRY_MULTIPLIER:2.0}
+    jitter: ${RETRY_JITTER:0.5}                # ±50%
+  breaker:
+    window: ${CB_WINDOW:10}
+    min-calls: ${CB_MIN_CALLS:5}
+    failure-rate: ${CB_FAILURE_RATE:50}
+    open-ms: ${CB_OPEN_MS:10000}
+    half-open-calls: ${CB_HALF_OPEN_CALLS:3}
+  bulkhead:
+    payment: ${BULKHEAD_PAYMENT:10}
+    inventory: ${BULKHEAD_INVENTORY:20}
+  cache-ttl-seconds: ${PRODUCT_CACHE_TTL_S:300}
+  db-query-timeout-s: ${DB_QUERY_TIMEOUT_S:1}
+  retry-after-seconds: ${RETRY_AFTER_S:5}
 
-# Địa chỉ và timeout lấy từ biến môi trường. Mặc định v1: timeout dài.
+# Địa chỉ và timeout lấy từ biến môi trường.
+# Để trống = dùng mặc định theo phiên bản: v1 connect 30 s / read 60 s; v2 connect 200 ms / Inventory 1 s / Payment 2 s.
 inventory:
   url: ${INVENTORY_URL:http://localhost:8081}
-  read-timeout-ms: ${INVENTORY_READ_TIMEOUT_MS:60000}
+  read-timeout-ms: ${INVENTORY_READ_TIMEOUT_MS:}
 payment:
   url: ${PAYMENT_URL:http://localhost:8082}
-  read-timeout-ms: ${PAYMENT_READ_TIMEOUT_MS:60000}
+  read-timeout-ms: ${PAYMENT_READ_TIMEOUT_MS:}
 http:
-  connect-timeout-ms: ${HTTP_CONNECT_TIMEOUT_MS:30000}
+  connect-timeout-ms: ${HTTP_CONNECT_TIMEOUT_MS:}

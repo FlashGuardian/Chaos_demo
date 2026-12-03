@@ -1,7 +1,8 @@
 package com.demo.order;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.validation.Valid;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,20 +25,25 @@ public class OrderController {
     }
 
     /**
-     * 201 CONFIRMED, 409 REJECTED (hết hàng, SKU lạ, thanh toán bị từ chối), 500 FAILED (lỗi kỹ thuật).
-     * v1 nhận Idempotency-Key nhưng bỏ qua; v2 sẽ dùng.
+     * 201 CONFIRMED, 409 REJECTED (hết hàng, SKU lạ, thanh toán bị từ chối).
+     * v1: 500 FAILED (lỗi kỹ thuật); Idempotency-Key bị bỏ qua.
+     * v2: 202 PAYMENT_PENDING (degraded=true), 503 + Retry-After khi Inventory không khả dụng,
+     *     Idempotency-Key: gửi lại cùng key nhận lại kết quả cũ (header Idempotent-Replayed: true),
+     *     422 nếu cùng key khác nội dung, 409 REQUEST_IN_PROGRESS nếu đơn đầu còn đang xử lý.
      */
     @PostMapping("/orders")
-    public ResponseEntity<OrderService.OrderResult> create(
+    public ResponseEntity<Object> create(
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @Valid @RequestBody OrderRequest req) {
-        OrderService.OrderResult result = service.place(req);
-        HttpStatus code = switch (result.status()) {
-            case "CONFIRMED" -> HttpStatus.CREATED;
-            case "REJECTED" -> HttpStatus.CONFLICT;
-            default -> HttpStatus.INTERNAL_SERVER_ERROR;
-        };
-        return ResponseEntity.status(code).body(result);
+        OrderService.Outcome out = service.place(req, idempotencyKey);
+        ResponseEntity.BodyBuilder b = ResponseEntity.status(out.httpStatus());
+        if (out.httpStatus() == 503) {
+            b.header("Retry-After", String.valueOf(service.retryAfterSeconds()));
+        }
+        if (out.replayed()) {
+            b.header("Idempotent-Replayed", "true");
+        }
+        return b.body(out.body());
     }
 
     /** Chỉ đọc DB của Order, không gọi service nào khác. */
@@ -46,8 +52,18 @@ public class OrderController {
         return repo.find(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
     }
 
+    /** Bình thường trả nguyên mảng từ Inventory. Khi dùng cache (v2) trả {stale:true, ..., products:[...]}. */
     @GetMapping("/products")
-    public JsonNode products() {
-        return service.listProducts();
+    public ResponseEntity<Object> products() {
+        OrderService.ProductsResult r = service.listProducts();
+        if (!r.stale()) {
+            return ResponseEntity.ok(r.body());
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("stale", true);
+        body.put("cachedAt", r.cachedAt().toString());
+        body.put("ageSeconds", java.time.Duration.between(r.cachedAt(), java.time.Instant.now()).toSeconds());
+        body.put("products", r.body());
+        return ResponseEntity.ok().header("X-Cache", "stale").body(body);
     }
 }

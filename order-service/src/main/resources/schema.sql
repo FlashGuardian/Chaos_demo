@@ -14,3 +14,13 @@ CREATE TABLE IF NOT EXISTS order_items (
     quantity INT NOT NULL,
     PRIMARY KEY (order_id, sku)
 );
+
+-- v2: idempotency cho POST /orders (lưu 24 giờ, xoá bằng job định kỳ)
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+    idempotency_key VARCHAR(128) PRIMARY KEY,
+    request_hash    VARCHAR(64) NOT NULL,
+    order_id        VARCHAR(36) NOT NULL,
+    http_status     INT,
+    response_body   TEXT,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);

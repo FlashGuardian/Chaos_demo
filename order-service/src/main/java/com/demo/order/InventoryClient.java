@@ -13,8 +13,11 @@ public class InventoryClient {
 
     private final RestClient client;
 
-    public InventoryClient(@Qualifier("inventoryRestClient") RestClient client) {
+    private final ResilienceGuard guard;
+
+    public InventoryClient(@Qualifier("inventoryRestClient") RestClient client, ResilienceGuard guard) {
         this.client = client;
+        this.guard = guard;
     }
 
     public ApiResponse listProducts() {
@@ -46,11 +49,13 @@ public class InventoryClient {
         }
     }
 
-    private static ApiResponse call(java.util.function.Supplier<ApiResponse> action) {
-        try {
-            return action.get();
-        } catch (RestClientException e) {
-            throw new UpstreamException("INVENTORY", e);
-        }
+    private ApiResponse call(java.util.function.Supplier<ApiResponse> action) {
+        return guard.run(ResilienceGuard.Target.INVENTORY, () -> {
+            try {
+                return action.get();
+            } catch (RestClientException e) {
+                throw new UpstreamException("INVENTORY", e);
+            }
+        });
     }
 }
