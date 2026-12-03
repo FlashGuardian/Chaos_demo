@@ -40,5 +40,26 @@ services:
       retries: 20
       start_period: 20s
 
+  payment-service:
+    build: ./payment-service
+    container_name: demo-payment
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/payments
+      DB_USER: demo
+      DB_PASSWORD: demo
+      SERVER_THREADS_MAX: "50"
+      FAULTS_ENABLED: "true"
+    ports:
+      - "8082:8082"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8082/actuator/health/readiness || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
+
 volumes:
   pgdata:
