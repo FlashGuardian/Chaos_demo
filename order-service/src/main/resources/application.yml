@@ -1,0 +1,56 @@
+server:
+  port: 8080
+  tomcat:
+    threads:
+      max: ${SERVER_THREADS_MAX:50}
+
+spring:
+  application:
+    name: order-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/orders}
+    username: ${DB_USER:demo}
+    password: ${DB_PASSWORD:demo}
+    hikari:
+      maximum-pool-size: 30
+      connection-timeout: 1000
+  sql:
+    init:
+      mode: always
+
+logging:
+  pattern:
+    level: "%5p [%X{correlationId:-}]"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+  metrics:
+    tags:
+      application: order-service
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+
+# Phiên bản: off = v1, on = v2 (Bước 4). Đổi bằng khởi động lại.
+resilience:
+  mode: ${RESILIENCE_MODE:off}
+
+# Địa chỉ và timeout lấy từ biến môi trường. Mặc định v1: timeout dài.
+inventory:
+  url: ${INVENTORY_URL:http://localhost:8081}
+  read-timeout-ms: ${INVENTORY_READ_TIMEOUT_MS:60000}
+payment:
+  url: ${PAYMENT_URL:http://localhost:8082}
+  read-timeout-ms: ${PAYMENT_READ_TIMEOUT_MS:60000}
+http:
+  connect-timeout-ms: ${HTTP_CONNECT_TIMEOUT_MS:30000}

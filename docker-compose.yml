@@ -61,5 +61,28 @@ services:
       retries: 20
       start_period: 20s
 
+  order-service:
+    build: ./order-service
+    container_name: demo-order
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/orders
+      DB_USER: demo
+      DB_PASSWORD: demo
+      SERVER_THREADS_MAX: "50"
+      RESILIENCE_MODE: "${RESILIENCE_MODE:-off}"
+      INVENTORY_URL: http://inventory-service:8081
+      PAYMENT_URL: http://payment-service:8082
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health/readiness || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
+
 volumes:
   pgdata:
