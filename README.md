@@ -20,15 +20,19 @@ Biến môi trường của Order: INVENTORY_URL, PAYMENT_URL, INVENTORY_READ_TI
 
 Log khởi động của demo-order ghi `RESILIENCE_MODE=...` và timeout thực tế của từng client.
 
-Order v2 (RESILIENCE_MODE=on): timeout connect 200 ms, read Inventory 1 s, Payment 2 s, truy vấn DB 1 s; retry tối đa 3 lần gọi
-(base 100 ms, x2, jitter ±50%) chỉ với lỗi kỹ thuật; circuit breaker mỗi service (cửa sổ 10, tối thiểu 5, ngưỡng 50%, mở 10 s,
-half-open 3 lệnh); bulkhead Payment 10 / Inventory 20 (đầy thì từ chối ngay); fallback: GET /products dùng cache 5 phút (đánh dấu
-`stale`), Payment lỗi kỹ thuật -> PAYMENT_PENDING (202, degraded=true); Inventory không khả dụng -> FAILED (503 + Retry-After);
-key thanh toán cố định `pay-<orderId>`; POST /orders có Idempotency-Key lưu 24 giờ (bảng idempotency_keys trong DB orders).
-Mọi tham số đổi được bằng biến môi trường (xem application.yml: RETRY_*, CB_*, BULKHEAD_*, PRODUCT_CACHE_TTL_S, ...).
+### Cấu hình và hành vi của Order v2
 
-Metric mới: resilience4j_circuitbreaker_state, resilience_retries_total, resilience_fallbacks_total{type},
-resilience_bulkhead_rejected_total, resilience_breaker_rejected_total, orders_idempotent_replayed_total.
+- **Timeout:** connect 200 ms; Inventory 1 s; Payment 2 s; truy vấn DB 1 s.
+- **Retry:** tối đa 3 lần gọi, chỉ với lỗi kỹ thuật; backoff 100 ms, nhân đôi mỗi lần, jitter ±50%.
+- **Circuit breaker:** mỗi service có cửa sổ 10 lệnh, tối thiểu 5 lệnh trước khi đánh giá, ngưỡng lỗi 50%; mở 10 s rồi half-open với 3 lệnh thử.
+- **Bulkhead:** Payment tối đa 10; Inventory tối đa 20. Khi đầy, request mới bị từ chối ngay.
+- **Fallback:** `/products` dùng cache 5 phút và đánh dấu `stale`; lỗi kỹ thuật ở Payment trả `PAYMENT_PENDING` (202, `degraded=true`); Inventory không khả dụng trả `FAILED` (503, `Retry-After`).
+- **Idempotency:** key thanh toán cố định `pay-<orderId>`; `POST /orders` lưu `Idempotency-Key` trong 24 giờ ở bảng `idempotency_keys` của DB orders.
+
+Có thể đổi các tham số qua biến môi trường (xem `application.yml`, nhóm `RETRY_*`, `CB_*`, `BULKHEAD_*`, `PRODUCT_CACHE_TTL_S`, ...).
+
+**Metrics:** `resilience4j_circuitbreaker_state`, `resilience_retries_total`, `resilience_fallbacks_total{type}`,
+`resilience_bulkhead_rejected_total`, `resilience_breaker_rejected_total`, `orders_idempotent_replayed_total`.
 
 ## Prometheus và Grafana
 
