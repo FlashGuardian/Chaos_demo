@@ -105,6 +105,14 @@ public class ResilienceGuard {
     }
 
     public ApiResponse run(Target target, Supplier<ApiResponse> call) {
+        return execute(target, call, true);
+    }
+
+    public ApiResponse runWithoutRetry(Target target, Supplier<ApiResponse> call) {
+        return execute(target, call, false);
+    }
+
+    private ApiResponse execute(Target target, Supplier<ApiResponse> call, boolean retryEnabled) {
         if (!enabled) {
             return call.get();
         }
@@ -118,7 +126,9 @@ public class ResilienceGuard {
         };
         Supplier<ApiResponse> guarded = Bulkhead.decorateSupplier(p.bulkhead(), base);
         guarded = CircuitBreaker.decorateSupplier(p.breaker(), guarded);
-        guarded = Retry.decorateSupplier(p.retry(), guarded);
+        if (retryEnabled) {
+            guarded = Retry.decorateSupplier(p.retry(), guarded);
+        }
         try {
             return guarded.get();
         } catch (CallNotPermittedException e) {

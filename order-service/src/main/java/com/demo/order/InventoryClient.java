@@ -2,6 +2,7 @@ package com.demo.order;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.Map;
+import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -21,8 +22,16 @@ public class InventoryClient {
     }
 
     public ApiResponse listProducts() {
+        return listProducts(true);
+    }
+
+    public ApiResponse listProductsWithoutRetry() {
+        return listProducts(false);
+    }
+
+    private ApiResponse listProducts(boolean retryEnabled) {
         return call(() -> client.get().uri("/products").exchange((req, res) -> new ApiResponse(
-                res.getStatusCode().value(), readBody(res))));
+                res.getStatusCode().value(), readBody(res))), retryEnabled);
     }
 
     public ApiResponse getProduct(String sku) {
@@ -49,13 +58,21 @@ public class InventoryClient {
         }
     }
 
-    private ApiResponse call(java.util.function.Supplier<ApiResponse> action) {
-        return guard.run(ResilienceGuard.Target.INVENTORY, () -> {
+    private ApiResponse call(Supplier<ApiResponse> action) {
+        return call(action, true);
+    }
+
+    private ApiResponse call(Supplier<ApiResponse> action, boolean retryEnabled) {
+        Supplier<ApiResponse> upstreamCall = () -> {
             try {
                 return action.get();
             } catch (RestClientException e) {
                 throw new UpstreamException("INVENTORY", e);
             }
-        });
+        };
+        if (!retryEnabled) {
+            return guard.runWithoutRetry(ResilienceGuard.Target.INVENTORY, upstreamCall);
+        }
+        return guard.run(ResilienceGuard.Target.INVENTORY, upstreamCall);
     }
 }

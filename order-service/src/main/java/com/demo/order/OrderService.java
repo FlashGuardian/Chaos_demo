@@ -221,8 +221,11 @@ public class OrderService {
     }
 
     public ProductsResult listProducts() {
+        CachedProducts availableCache = guard.enabled() ? freshCachedProducts() : null;
         try {
-            ApiResponse r = inventory.listProducts();
+            ApiResponse r = availableCache == null
+                    ? inventory.listProducts()
+                    : inventory.listProductsWithoutRetry();
             if (r.is2xx() && r.body() != null) {
                 if (guard.enabled()) {
                     productCache.set(new CachedProducts(r.body(), Instant.now()));
@@ -232,8 +235,8 @@ public class OrderService {
             throw new UpstreamException("INVENTORY", "HTTP " + r.status(), false);
         } catch (UpstreamException e) {
             if (guard.enabled()) {
-                CachedProducts cached = productCache.get();
-                if (cached != null && Duration.between(cached.at(), Instant.now()).compareTo(cacheTtl) <= 0) {
+                CachedProducts cached = freshCachedProducts();
+                if (cached != null) {
                     meters.counter("resilience.fallbacks", "type", "products_cache").increment();
                     return new ProductsResult(cached.body(), true, cached.at());
                 }
@@ -242,6 +245,13 @@ public class OrderService {
             }
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Inventory unavailable");
         }
+    }
+
+    private CachedProducts freshCachedProducts() {
+        CachedProducts cached = productCache.get();
+        return cached != null && Duration.between(cached.at(), Instant.now()).compareTo(cacheTtl) <= 0
+                ? cached
+                : null;
     }
 
     private String toJson(Object o) {
